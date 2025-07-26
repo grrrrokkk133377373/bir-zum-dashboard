@@ -2,45 +2,55 @@
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { 
-  FileText, 
-  Shield, 
-  AlertTriangle,
-  XCircle,
-  CheckCircle,
-  Clock,
-  DollarSign,
-  Calendar,
-  Filter,
-  Search,
-  RefreshCw,
-  Eye,
-  TrendingUp,
-  Users,
-  MapPin,
-  Phone,
-  Mail,
-  ExternalLink,
-  Lock,
-  Unlock,
-  Ban
-} from "lucide-react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
-import { getApiUrl, getAuthHeaders, API_CONFIG } from "@/lib/config"
+import { 
+  Handshake, 
+  Search, 
+  Filter, 
+  Eye, 
+  Shield, 
+  ShieldOff, 
+  XCircle, 
+  Calendar,
+  DollarSign,
+  User,
+  TrendingUp,
+  Clock,
+  Star,
+  MoreHorizontal,
+  RefreshCw,
+  Download,
+  Upload,
+  CheckCircle
+} from "lucide-react"
+import { getApiUrl, getAuthHeaders } from "@/lib/config"
 
 interface Deal {
-  id: number
+  id: string
   categoryTitle: string
   subCategoryTitle: string
   price: number
   startDate: string
   endDate: string
-  dealStatus: "WAITING_FOR_PAYMENT" | "PAID" | "COMPLETED" | "CANCELLED" | "BLOCKED"
+  dealStatus: "WAITING_FOR_PAYMENT" | "PAID" | "BLOCKED" | "CANCELLED" | "COMPLETED"
+  buyerName?: string
+  sellerName?: string
+  buyerPhone?: string
+  sellerPhone?: string
+  createdAt: string
+  updatedAt: string
+  paymentMethod?: string
+  location?: string
+  description?: string
 }
 
 interface ApiResponse<T> {
@@ -48,12 +58,12 @@ interface ApiResponse<T> {
   status: number
   data: T
   message: string
-  errorData: {
+  errorData?: {
     errorCode: string
     errorMessage: string
     details: string
   }
-  pageableResponse: {
+  pageableResponse?: {
     total: number
     current: number
     totalPages: number
@@ -65,135 +75,173 @@ export default function DealsPage() {
   const [deals, setDeals] = useState<Deal[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
-  const [currentPage, setCurrentPage] = useState(0)
-  const [totalPages, setTotalPages] = useState(0)
+  const [statusFilter, setStatusFilter] = useState<string>("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [itemsPerPage] = useState(10)
+  
+  // Dialog states
+  const [showDealDetails, setShowDealDetails] = useState(false)
+  const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null)
 
-  useEffect(() => {
-    loadDeals()
-  }, [currentPage, statusFilter])
-
-  const loadDeals = async () => {
-    setLoading(true)
+  // Load deals with pagination
+  const loadDeals = async (page: number = 1, size: number = 10) => {
     try {
-      const response = await fetch(
-        `${getApiUrl(API_CONFIG.ENDPOINTS.GET_ALL_DEALS)}?page=${currentPage}&size=10`,
-        {
-          headers: getAuthHeaders(),
-        }
-      )
-
+      setLoading(true)
+      const response = await fetch(getApiUrl(`/api/admin/deal/all?page=${page - 1}&size=${size}`), {
+        headers: getAuthHeaders()
+      })
+      
       if (response.ok) {
-        const data: ApiResponse<Deal[]> = await response.json()
-        if (data.success) {
-          setDeals(data.data)
-          setTotalPages(data.pageableResponse.totalPages)
+        const result: ApiResponse<Deal[]> = await response.json()
+        setDeals(result.data)
+        if (result.pageableResponse) {
+          setTotalPages(result.pageableResponse.totalPages)
         }
       } else {
-        toast.error("Kelishuvlarni yuklashda xatolik")
+        toast.error("Bitimlarni yuklashda xatolik yuz berdi")
       }
     } catch (error) {
-      toast.error("Tarmoq xatosi")
+      toast.error("Server bilan bog'lanishda xatolik")
     } finally {
       setLoading(false)
     }
   }
 
-  const handleDealAction = async (dealId: number, action: 'block' | 'unblock' | 'cancel') => {
+  // Get deal by ID
+  const getDealById = async (dealId: string) => {
     try {
-      let endpoint = ''
-      switch (action) {
-        case 'block':
-          endpoint = API_CONFIG.ENDPOINTS.BLOCK_DEAL.replace('{id}', dealId.toString())
-          break
-        case 'unblock':
-          endpoint = API_CONFIG.ENDPOINTS.UNBLOCK_DEAL.replace('{id}', dealId.toString())
-          break
-        case 'cancel':
-          endpoint = API_CONFIG.ENDPOINTS.CANCEL_DEAL.replace('{id}', dealId.toString())
-          break
+      const response = await fetch(getApiUrl(`/api/admin/deal/${dealId}`), {
+        headers: getAuthHeaders()
+      })
+      
+      if (response.ok) {
+        const result: ApiResponse<Deal> = await response.json()
+        return result.data
+      } else {
+        toast.error("Bitim ma'lumotlarini yuklashda xatolik")
+        return null
       }
+    } catch (error) {
+      toast.error("Server bilan bog'lanishda xatolik")
+      return null
+    }
+  }
 
-      const response = await fetch(getApiUrl(endpoint), {
-        method: 'PUT',
-        headers: getAuthHeaders(),
+  // Block deal
+  const handleBlockDeal = async (dealId: string) => {
+    try {
+      const response = await fetch(getApiUrl(`/api/admin/deal/${dealId}/block`), {
+        method: "PUT",
+        headers: getAuthHeaders()
       })
 
       if (response.ok) {
-        const data = await response.json()
-        if (data.success) {
-          const actionText = {
-            block: 'bloklandi',
-            unblock: 'blokdan chiqarildi',
-            cancel: 'bekor qilindi'
-          }[action]
-          toast.success(`Kelishuv ${actionText}`)
-          loadDeals()
-        } else {
-          toast.error(data.message || "Xatolik yuz berdi")
-        }
+        toast.success("Bitim muvaffaqiyatli bloklandi")
+        loadDeals(currentPage, itemsPerPage)
       } else {
-        toast.error("Xatolik yuz berdi")
+        toast.error("Bitimni bloklashda xatolik yuz berdi")
       }
     } catch (error) {
-      toast.error("Tarmoq xatosi")
+      toast.error("Server bilan bog'lanishda xatolik")
     }
   }
 
-  const getStatusBadge = (status: string) => {
-    const statusConfig = {
-      WAITING_FOR_PAYMENT: { 
-        color: "bg-yellow-100 text-yellow-800 border-yellow-200", 
-        icon: Clock,
-        text: "To'lov kutilmoqda"
-      },
-      PAID: { 
-        color: "bg-green-100 text-green-800 border-green-200", 
-        icon: CheckCircle,
-        text: "To'langan"
-      },
-      COMPLETED: { 
-        color: "bg-blue-100 text-blue-800 border-blue-200", 
-        icon: Shield,
-        text: "Yakunlangan"
-      },
-      CANCELLED: { 
-        color: "bg-red-100 text-red-800 border-red-200", 
-        icon: XCircle,
-        text: "Bekor qilingan"
-      },
-      BLOCKED: { 
-        color: "bg-gray-100 text-gray-800 border-gray-200", 
-        icon: AlertTriangle,
-        text: "Bloklangan"
+  // Unblock deal
+  const handleUnblockDeal = async (dealId: string) => {
+    try {
+      const response = await fetch(getApiUrl(`/api/admin/deal/${dealId}/unblock`), {
+        method: "PUT",
+        headers: getAuthHeaders()
+      })
+
+      if (response.ok) {
+        toast.success("Bitim muvaffaqiyatli blokdan chiqarildi")
+        loadDeals(currentPage, itemsPerPage)
+      } else {
+        toast.error("Bitimni blokdan chiqarishda xatolik yuz berdi")
       }
+    } catch (error) {
+      toast.error("Server bilan bog'lanishda xatolik")
     }
-
-    const config = statusConfig[status as keyof typeof statusConfig]
-    const Icon = config?.icon || Clock
-
-    return (
-      <Badge className={`${config?.color} border`}>
-        <Icon className="w-3 h-3 mr-1" />
-        {config?.text || status}
-      </Badge>
-    )
   }
 
-  const getStatusIcon = (status: string) => {
+  // Cancel deal
+  const handleCancelDeal = async (dealId: string) => {
+    try {
+      const response = await fetch(getApiUrl(`/api/admin/deal/${dealId}/cancel`), {
+        method: "PUT",
+        headers: getAuthHeaders()
+      })
+
+      if (response.ok) {
+        toast.success("Bitim muvaffaqiyatli bekor qilindi")
+        loadDeals(currentPage, itemsPerPage)
+      } else {
+        toast.error("Bitimni bekor qilishda xatolik yuz berdi")
+      }
+    } catch (error) {
+      toast.error("Server bilan bog'lanishda xatolik")
+    }
+  }
+
+  // Handle view deal details
+  const handleViewDeal = async (deal: Deal) => {
+    const dealDetails = await getDealById(deal.id)
+    if (dealDetails) {
+      setSelectedDeal(dealDetails)
+      setShowDealDetails(true)
+    }
+  }
+
+  useEffect(() => {
+    loadDeals(currentPage, itemsPerPage)
+  }, [currentPage])
+
+  // Filter deals
+  const filteredDeals = deals.filter(deal => {
+    const matchesSearch = 
+      deal.categoryTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      deal.subCategoryTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      deal.buyerName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      deal.sellerName?.toLowerCase().includes(searchTerm.toLowerCase())
+    
+    const matchesStatus = statusFilter === "all" || deal.dealStatus === statusFilter
+    
+    return matchesSearch && matchesStatus
+  })
+
+  const getStatusBadge = (status: Deal["dealStatus"]) => {
     switch (status) {
-      case 'WAITING_FOR_PAYMENT':
-        return <Clock className="w-4 h-4 text-yellow-500" />
-      case 'PAID':
-        return <CheckCircle className="w-4 h-4 text-green-500" />
-      case 'COMPLETED':
-        return <Shield className="w-4 h-4 text-blue-500" />
-      case 'CANCELLED':
-        return <XCircle className="w-4 h-4 text-red-500" />
-      case 'BLOCKED':
-        return <AlertTriangle className="w-4 h-4 text-gray-500" />
+      case "WAITING_FOR_PAYMENT":
+        return <Badge className="bg-yellow-100 text-yellow-800">To'lov kutilmoqda</Badge>
+      case "PAID":
+        return <Badge className="bg-green-100 text-green-800">To'langan</Badge>
+      case "BLOCKED":
+        return <Badge className="bg-red-100 text-red-800">Bloklangan</Badge>
+      case "CANCELLED":
+        return <Badge className="bg-gray-100 text-gray-800">Bekor qilingan</Badge>
+      case "COMPLETED":
+        return <Badge className="bg-blue-100 text-blue-800">Yakunlangan</Badge>
       default:
-        return <Clock className="w-4 h-4 text-gray-400" />
+        return <Badge variant="secondary">Noma'lum</Badge>
+    }
+  }
+
+  const getStatusIcon = (status: Deal["dealStatus"]) => {
+    switch (status) {
+      case "WAITING_FOR_PAYMENT":
+        return <Clock className="w-4 h-4" />
+      case "PAID":
+        return <CheckCircle className="w-4 h-4" />
+      case "BLOCKED":
+        return <Shield className="w-4 h-4" />
+      case "CANCELLED":
+        return <XCircle className="w-4 h-4" />
+      case "COMPLETED":
+        return <CheckCircle className="w-4 h-4" />
+      default:
+        return <Clock className="w-4 h-4" />
     }
   }
 
@@ -201,300 +249,271 @@ export default function DealsPage() {
     return new Date(dateString).toLocaleDateString('uz-UZ', {
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
     })
   }
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('uz-UZ', {
       style: 'currency',
-      currency: 'UZS'
+      currency: 'UZS',
+      minimumFractionDigits: 0
     }).format(price)
   }
-
-  const filteredDeals = deals.filter(deal => {
-    const matchesSearch = deal.categoryTitle.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         deal.subCategoryTitle.toLowerCase().includes(searchTerm.toLowerCase())
-    
-    const matchesStatus = statusFilter === 'all' || deal.dealStatus === statusFilter
-    
-    return matchesSearch && matchesStatus
-  })
 
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }} 
-        animate={{ opacity: 1, y: 0 }} 
-        transition={{ duration: 0.5 }}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
         className="flex items-center justify-between"
       >
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-gradient-to-r from-purple-500 to-pink-600 rounded-xl shadow-lg">
-            <FileText className="w-8 h-8 text-white" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-              Kelishuvlar boshqaruvi
-            </h1>
-            <p className="text-muted-foreground">Barcha kelishuvlar va ularning holati</p>
-          </div>
+        <div>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+            Bitimlar
+          </h1>
+          <p className="text-gray-600 mt-2">Barcha bitimlarni boshqaring va nazorat qiling</p>
         </div>
-        <Button onClick={loadDeals} disabled={loading} className="shadow-lg backdrop-blur-sm">
-          <RefreshCw className={`w-4 h-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
-          Yangilash
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            onClick={() => loadDeals(currentPage, itemsPerPage)}
+            variant="outline"
+            className="shadow-lg backdrop-blur-sm"
+          >
+            <RefreshCw className="w-4 h-4 mr-2" />
+            Yangilash
+          </Button>
+          <Button
+            variant="outline"
+            className="shadow-lg backdrop-blur-sm"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Eksport
+          </Button>
+        </div>
       </motion.div>
 
-      {/* Filters */}
+      {/* Stats Cards */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-        className="grid gap-4 md:grid-cols-3"
+        transition={{ delay: 0.1 }}
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
       >
-        <div className="relative">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+        <Card className="shadow-lg backdrop-blur-sm">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Jami Bitimlar</p>
+                <p className="text-2xl font-bold text-gray-900">{deals.length}</p>
+              </div>
+              <div className="p-3 bg-blue-100 rounded-full">
+                <Handshake className="w-6 h-6 text-blue-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-lg backdrop-blur-sm">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-600">To'lov kutilmoqda</p>
+                <p className="text-2xl font-bold text-yellow-600">
+                  {deals.filter(d => d.dealStatus === "WAITING_FOR_PAYMENT").length}
+                </p>
+              </div>
+              <div className="p-3 bg-yellow-100 rounded-full">
+                <Clock className="w-6 h-6 text-yellow-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-lg backdrop-blur-sm">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-600">To'langan</p>
+                <p className="text-2xl font-bold text-green-600">
+                  {deals.filter(d => d.dealStatus === "PAID").length}
+                </p>
+              </div>
+              <div className="p-3 bg-green-100 rounded-full">
+                <CheckCircle className="w-6 h-6 text-green-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-lg backdrop-blur-sm">
+          <CardContent className="p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-600">Bloklangan</p>
+                <p className="text-2xl font-bold text-red-600">
+                  {deals.filter(d => d.dealStatus === "BLOCKED").length}
+                </p>
+              </div>
+              <div className="p-3 bg-red-100 rounded-full">
+                <Shield className="w-6 h-6 text-red-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {/* Search and Filters */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2 }}
+        className="flex flex-col md:flex-row items-center gap-4"
+      >
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
           <Input
-            placeholder="Qidirish..."
+            placeholder="Bitim qidirish..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10 shadow-lg backdrop-blur-sm"
           />
         </div>
+        
         <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="shadow-lg backdrop-blur-sm">
+          <SelectTrigger className="w-full md:w-48 shadow-lg backdrop-blur-sm">
             <SelectValue placeholder="Holat bo'yicha" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Barcha holatlar</SelectItem>
             <SelectItem value="WAITING_FOR_PAYMENT">To'lov kutilmoqda</SelectItem>
             <SelectItem value="PAID">To'langan</SelectItem>
-            <SelectItem value="COMPLETED">Yakunlangan</SelectItem>
-            <SelectItem value="CANCELLED">Bekor qilingan</SelectItem>
             <SelectItem value="BLOCKED">Bloklangan</SelectItem>
+            <SelectItem value="CANCELLED">Bekor qilingan</SelectItem>
+            <SelectItem value="COMPLETED">Yakunlangan</SelectItem>
           </SelectContent>
         </Select>
-        <Button variant="outline" className="shadow-lg backdrop-blur-sm">
-          <Filter className="w-4 h-4 mr-2" />
-          Qo'shimcha filtrlari
-        </Button>
       </motion.div>
-
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-5">
-        {[
-          {
-            title: "Jami Kelishuvlar",
-            value: deals.length,
-            icon: FileText,
-            color: "from-purple-500 to-purple-600",
-            bgColor: "bg-purple-50"
-          },
-          {
-            title: "To'lov kutilmoqda",
-            value: deals.filter(d => d.dealStatus === 'WAITING_FOR_PAYMENT').length,
-            icon: Clock,
-            color: "from-yellow-500 to-yellow-600",
-            bgColor: "bg-yellow-50"
-          },
-          {
-            title: "To'langan",
-            value: deals.filter(d => d.dealStatus === 'PAID').length,
-            icon: CheckCircle,
-            color: "from-green-500 to-green-600",
-            bgColor: "bg-green-50"
-          },
-          {
-            title: "Yakunlangan",
-            value: deals.filter(d => d.dealStatus === 'COMPLETED').length,
-            icon: Shield,
-            color: "from-blue-500 to-blue-600",
-            bgColor: "bg-blue-50"
-          },
-          {
-            title: "Bloklangan",
-            value: deals.filter(d => d.dealStatus === 'BLOCKED').length,
-            icon: AlertTriangle,
-            color: "from-red-500 to-red-600",
-            bgColor: "bg-red-50"
-          }
-        ].map((stat, index) => (
-          <motion.div
-            key={stat.title}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: index * 0.1 }}
-          >
-            <Card className={`${stat.bgColor} shadow-xl backdrop-blur-sm border-0 hover:shadow-2xl transition-all duration-300`}>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">{stat.title}</p>
-                    <p className="text-2xl font-bold">{stat.value}</p>
-                  </div>
-                  <div className={`p-3 bg-gradient-to-r ${stat.color} rounded-xl shadow-lg`}>
-                    <stat.icon className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ))}
-      </div>
 
       {/* Deals List */}
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.3 }}
+        transition={{ delay: 0.3 }}
       >
-        <Card className="shadow-xl backdrop-blur-sm border-0">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="w-5 h-5" />
-              Kelishuvlar ro'yxati
-            </CardTitle>
-            <CardDescription>
-              {filteredDeals.length} ta kelishuv topildi
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
+        {loading ? (
+          <div className="flex items-center justify-center h-64">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <AnimatePresence>
+              {filteredDeals.map((deal, index) => (
                 <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Number.POSITIVE_INFINITY, ease: "linear" }}
-                  className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full"
-                />
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <AnimatePresence>
-                  {filteredDeals.map((deal, index) => (
-                    <motion.div
-                      key={deal.id}
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -20 }}
-                      transition={{ duration: 0.3, delay: index * 0.1 }}
-                      className="group border border-gray-200 rounded-xl p-6 hover:shadow-2xl hover:border-purple-200 transition-all duration-300 backdrop-blur-sm bg-white/50"
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1 space-y-4">
-                          <div className="flex items-start justify-between">
-                            <div className="flex-1">
-                              <div className="flex items-center gap-3 mb-2">
-                                <h3 className="text-lg font-semibold group-hover:text-purple-600 transition-colors">
-                                  Kelishuv #{deal.id}
-                                </h3>
-                                {getStatusIcon(deal.dealStatus)}
-                              </div>
-                              <p className="text-gray-600 mb-3">
-                                {deal.categoryTitle} - {deal.subCategoryTitle}
-                              </p>
-                              
-                              <div className="flex items-center gap-4 mb-3">
-                                {getStatusBadge(deal.dealStatus)}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                            <div className="flex items-center gap-2 text-gray-600">
-                              <DollarSign className="w-4 h-4 text-green-500" />
-                              <span className="font-semibold">{formatPrice(deal.price)}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-gray-600">
-                              <Calendar className="w-4 h-4 text-purple-500" />
-                              <span>{formatDate(deal.startDate)}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-gray-600">
-                              <Calendar className="w-4 h-4 text-orange-500" />
-                              <span>{formatDate(deal.endDate)}</span>
-                            </div>
-                            <div className="flex items-center gap-2 text-gray-600">
-                              <TrendingUp className="w-4 h-4 text-blue-500" />
-                              <span>Faol</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 text-sm text-gray-500">
-                            <span className="bg-purple-100 px-2 py-1 rounded-full text-purple-700">
-                              {deal.categoryTitle}
-                            </span>
-                            <span className="text-gray-400">•</span>
-                            <span className="bg-pink-100 px-2 py-1 rounded-full text-pink-700">
-                              {deal.subCategoryTitle}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col gap-2 ml-4">
-                          {deal.dealStatus === 'BLOCKED' ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => handleDealAction(deal.id, 'unblock')}
-                              className="shadow-md backdrop-blur-sm hover:shadow-lg transition-all duration-200"
-                            >
-                              <Unlock className="w-4 h-4 mr-1" />
-                              Blokdan chiqarish
-                            </Button>
-                          ) : (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleDealAction(deal.id, 'block')}
-                                disabled={deal.dealStatus === 'BLOCKED'}
-                                className="shadow-md backdrop-blur-sm hover:shadow-lg transition-all duration-200"
-                              >
-                                <Lock className="w-4 h-4 mr-1" />
-                                Bloklash
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => handleDealAction(deal.id, 'cancel')}
-                                disabled={deal.dealStatus === 'CANCELLED'}
-                                className="shadow-md backdrop-blur-sm hover:shadow-lg transition-all duration-200"
-                              >
-                                <Ban className="w-4 h-4 mr-1" />
-                                Bekor qilish
-                              </Button>
-                            </>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="shadow-md backdrop-blur-sm hover:shadow-lg transition-all duration-200"
-                          >
-                            <Eye className="w-4 h-4 mr-1" />
-                            Ko'rish
-                          </Button>
-                        </div>
+                  key={deal.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  transition={{ delay: index * 0.1 }}
+                >
+                  <Card className="shadow-lg backdrop-blur-sm hover:shadow-xl transition-all duration-300 group">
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center justify-between">
+                        <CardTitle className="text-lg font-semibold group-hover:text-blue-600 transition-colors">
+                          {deal.categoryTitle}
+                        </CardTitle>
+                        {getStatusBadge(deal.dealStatus)}
                       </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-                
-                {filteredDeals.length === 0 && !loading && (
-                  <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    className="text-center py-12"
-                  >
-                    <FileText className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-500 text-lg">Kelishuvlar mavjud emas</p>
-                    <p className="text-gray-400">Qidiruv natijalarini o'zgartiring</p>
-                  </motion.div>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                      <CardDescription className="text-sm text-gray-600">
+                        {deal.subCategoryTitle}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="space-y-2 text-sm text-gray-600">
+                        <div className="flex items-center justify-between">
+                          <span className="flex items-center gap-2">
+                            <DollarSign className="w-4 h-4" />
+                            Narx:
+                          </span>
+                          <span className="font-semibold text-green-600">
+                            {formatPrice(deal.price)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4" />
+                          <span>Boshlanish: {formatDate(deal.startDate)}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Calendar className="w-4 h-4" />
+                          <span>Tugash: {formatDate(deal.endDate)}</span>
+                        </div>
+                        {deal.buyerName && (
+                          <div className="flex items-center gap-2">
+                            <User className="w-4 h-4" />
+                            <span>Xaridor: {deal.buyerName}</span>
+                          </div>
+                        )}
+                        {deal.sellerName && (
+                          <div className="flex items-center gap-2">
+                            <User className="w-4 h-4" />
+                            <span>Sotuvchi: {deal.sellerName}</span>
+                          </div>
+                        )}
+                      </div>
+                      
+                      <Separator />
+                      
+                      <div className="flex items-center gap-2">
+                        <Button
+                          onClick={() => handleViewDeal(deal)}
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                        >
+                          <Eye className="w-4 h-4 mr-1" />
+                          Ko'rish
+                        </Button>
+                        {deal.dealStatus === "PAID" && (
+                          <Button
+                            onClick={() => handleBlockDeal(deal.id)}
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Shield className="w-4 h-4" />
+                          </Button>
+                        )}
+                        {deal.dealStatus === "BLOCKED" && (
+                          <Button
+                            onClick={() => handleUnblockDeal(deal.id)}
+                            variant="outline"
+                            size="sm"
+                            className="text-green-600 hover:text-green-700 hover:bg-green-50"
+                          >
+                            <ShieldOff className="w-4 h-4" />
+                          </Button>
+                        )}
+                        {(deal.dealStatus === "WAITING_FOR_PAYMENT" || deal.dealStatus === "PAID") && (
+                          <Button
+                            onClick={() => handleCancelDeal(deal.id)}
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <XCircle className="w-4 h-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
       </motion.div>
 
       {/* Pagination */}
@@ -502,30 +521,198 @@ export default function DealsPage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.4 }}
+          transition={{ delay: 0.4 }}
           className="flex items-center justify-center gap-2"
         >
           <Button
             variant="outline"
-            onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}
-            disabled={currentPage === 0}
-            className="shadow-md backdrop-blur-sm"
+            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+            disabled={currentPage === 1}
+            className="shadow-lg backdrop-blur-sm"
           >
             Oldingi
           </Button>
-          <span className="px-4 py-2 bg-white rounded-lg shadow-md backdrop-blur-sm">
-            {currentPage + 1} / {totalPages}
+          <span className="text-sm text-gray-600">
+            Sahifa {currentPage} / {totalPages}
           </span>
           <Button
             variant="outline"
-            onClick={() => setCurrentPage(Math.min(totalPages - 1, currentPage + 1))}
-            disabled={currentPage === totalPages - 1}
-            className="shadow-md backdrop-blur-sm"
+            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+            disabled={currentPage === totalPages}
+            className="shadow-lg backdrop-blur-sm"
           >
             Keyingi
           </Button>
         </motion.div>
       )}
+
+      {/* Deal Details Dialog */}
+      <Dialog open={showDealDetails} onOpenChange={setShowDealDetails}>
+        <DialogContent className="sm:max-w-2xl shadow-xl backdrop-blur-sm">
+          <DialogHeader>
+            <DialogTitle>Bitim Ma'lumotlari</DialogTitle>
+            <DialogDescription>
+              Bitim haqida batafsil ma'lumot
+            </DialogDescription>
+          </DialogHeader>
+          {selectedDeal && (
+            <div className="space-y-6">
+              <div className="flex items-start gap-4">
+                <div className="p-4 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg">
+                  <Handshake className="w-8 h-8 text-white" />
+                </div>
+                <div className="flex-1">
+                  <h3 className="text-xl font-semibold mb-2">{selectedDeal.categoryTitle}</h3>
+                  <p className="text-gray-600 mb-3">{selectedDeal.subCategoryTitle}</p>
+                  <div className="flex gap-2 mb-3">
+                    {getStatusBadge(selectedDeal.dealStatus)}
+                  </div>
+                  <div className="text-2xl font-bold text-green-600">
+                    {formatPrice(selectedDeal.price)}
+                  </div>
+                </div>
+              </div>
+              
+              <Separator />
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-gray-900">Bitim Ma'lumotlari</h4>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Kategoriya:</span>
+                      <span className="font-medium">{selectedDeal.categoryTitle}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Sub-kategoriya:</span>
+                      <span className="font-medium">{selectedDeal.subCategoryTitle}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-600">Narx:</span>
+                      <span className="font-medium text-green-600">{formatPrice(selectedDeal.price)}</span>
+                    </div>
+                    {selectedDeal.paymentMethod && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">To'lov usuli:</span>
+                        <span className="font-medium">{selectedDeal.paymentMethod}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                
+                <div className="space-y-3">
+                  <h4 className="font-semibold text-gray-900">Foydalanuvchilar</h4>
+                  <div className="space-y-2 text-sm">
+                    {selectedDeal.buyerName && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Xaridor:</span>
+                        <span className="font-medium">{selectedDeal.buyerName}</span>
+                      </div>
+                    )}
+                    {selectedDeal.buyerPhone && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Xaridor telefon:</span>
+                        <span className="font-medium">{selectedDeal.buyerPhone}</span>
+                      </div>
+                    )}
+                    {selectedDeal.sellerName && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Sotuvchi:</span>
+                        <span className="font-medium">{selectedDeal.sellerName}</span>
+                      </div>
+                    )}
+                    {selectedDeal.sellerPhone && (
+                      <div className="flex justify-between">
+                        <span className="text-gray-600">Sotuvchi telefon:</span>
+                        <span className="font-medium">{selectedDeal.sellerPhone}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
+              <Separator />
+              
+              <div className="space-y-3">
+                <h4 className="font-semibold text-gray-900">Vaqt Ma'lumotlari</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Boshlanish sanasi:</span>
+                    <span className="font-medium">{formatDate(selectedDeal.startDate)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Tugash sanasi:</span>
+                    <span className="font-medium">{formatDate(selectedDeal.endDate)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Yaratilgan:</span>
+                    <span className="font-medium">{formatDate(selectedDeal.createdAt)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Yangilangan:</span>
+                    <span className="font-medium">{formatDate(selectedDeal.updatedAt)}</span>
+                  </div>
+                </div>
+              </div>
+              
+              {selectedDeal.description && (
+                <>
+                  <Separator />
+                  <div className="space-y-3">
+                    <h4 className="font-semibold text-gray-900">Tavsif</h4>
+                    <p className="text-sm text-gray-600">{selectedDeal.description}</p>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDealDetails(false)}>
+              Yopish
+            </Button>
+            {selectedDeal && (
+              <>
+                {selectedDeal.dealStatus === "PAID" && (
+                  <Button
+                    onClick={() => {
+                      handleBlockDeal(selectedDeal.id)
+                      setShowDealDetails(false)
+                    }}
+                    variant="destructive"
+                  >
+                    <Shield className="w-4 h-4 mr-2" />
+                    Bloklash
+                  </Button>
+                )}
+                {selectedDeal.dealStatus === "BLOCKED" && (
+                  <Button
+                    onClick={() => {
+                      handleUnblockDeal(selectedDeal.id)
+                      setShowDealDetails(false)
+                    }}
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    <ShieldOff className="w-4 h-4 mr-2" />
+                    Blokdan chiqarish
+                  </Button>
+                )}
+                {(selectedDeal.dealStatus === "WAITING_FOR_PAYMENT" || selectedDeal.dealStatus === "PAID") && (
+                  <Button
+                    onClick={() => {
+                      handleCancelDeal(selectedDeal.id)
+                      setShowDealDetails(false)
+                    }}
+                    variant="destructive"
+                  >
+                    <XCircle className="w-4 h-4 mr-2" />
+                    Bekor qilish
+                  </Button>
+                )}
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

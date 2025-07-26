@@ -7,7 +7,7 @@ import { Toaster } from 'sonner'
 export const metadata: Metadata = {
   title: 'Tizimga kirish',
   description: 'Tizimga kirish sahifasi',
-  generator: 'v0.dev',
+  generator: 'Ilhomjon06.uz',
 }
 
 export default function RootLayout({
