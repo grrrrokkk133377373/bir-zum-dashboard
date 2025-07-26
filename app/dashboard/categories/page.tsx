@@ -31,7 +31,7 @@ interface Category {
   id: string
   name: string
   description?: string
-  imageUrl?: string
+  url?: string
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -409,9 +409,6 @@ export default function CategoriesPage() {
                           <CardTitle className="text-lg font-semibold group-hover:text-blue-600 transition-colors">
                             {category.name}
                           </CardTitle>
-                          <Badge variant={category.isActive ? "default" : "secondary"}>
-                            {category.isActive ? "Faol" : "Nofaol"}
-                          </Badge>
                         </div>
                         {category.description && (
                           <CardDescription className="text-sm text-gray-600">
@@ -420,18 +417,15 @@ export default function CategoriesPage() {
                         )}
                       </CardHeader>
                       <CardContent className="space-y-4">
-                        {category.imageUrl && (
+                        {category.url && (
                           <div className="relative h-32 bg-gray-100 rounded-lg overflow-hidden">
                             <img
-                              src={category.imageUrl}
+                              src={category.url}
                               alt={category.name}
                               className="w-full h-full object-cover"
                             />
                           </div>
                         )}
-                        <div className="flex items-center justify-between text-sm text-gray-500">
-                          <span>Yaratilgan: {new Date(category.createdAt).toLocaleDateString()}</span>
-                        </div>
                         <Separator />
                         <div className="flex items-center gap-2">
                           <Button
@@ -549,16 +543,6 @@ export default function CategoriesPage() {
               />
             </div>
             <div>
-              <Label htmlFor="category-description">Tavsif</Label>
-              <Input
-                id="category-description"
-                value={categoryForm.description}
-                onChange={(e) => setCategoryForm(prev => ({ ...prev, description: e.target.value }))}
-                placeholder="Kategoriya tavsifi"
-                className="shadow-sm backdrop-blur-sm"
-              />
-            </div>
-            <div>
               <Label htmlFor="category-image">Rasm</Label>
               <div className="flex items-center gap-2">
                 <Input
@@ -670,16 +654,6 @@ export default function CategoriesPage() {
                 value={categoryForm.name}
                 onChange={(e) => setCategoryForm(prev => ({ ...prev, name: e.target.value }))}
                 placeholder="Kategoriya nomi"
-                className="shadow-sm backdrop-blur-sm"
-              />
-            </div>
-            <div>
-              <Label htmlFor="edit-category-description">Tavsif</Label>
-              <Input
-                id="edit-category-description"
-                value={categoryForm.description}
-                onChange={(e) => setCategoryForm(prev => ({ ...prev, description: e.target.value }))}
-                placeholder="Kategoriya tavsifi"
                 className="shadow-sm backdrop-blur-sm"
               />
             </div>

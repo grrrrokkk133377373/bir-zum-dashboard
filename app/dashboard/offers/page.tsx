@@ -439,7 +439,7 @@ export default function OffersPage() {
                       {offer.imageUrl && (
                         <div className="relative h-32 bg-gray-100 rounded-lg overflow-hidden">
                           <img
-                            src={offer.imageUrl}
+                            src={offer.imageUrl.url}
                             alt={offer.title}
                             className="w-full h-full object-cover"
                           />
