@@ -28,27 +28,33 @@ import {
   MoreHorizontal,
   RefreshCw,
   Download,
-  Upload
+  Upload,
+  ImageIcon
 } from "lucide-react"
 import { getApiUrl, getAuthHeaders } from "@/lib/config"
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel"
 
 interface Offer {
-  id: string
+  id: number
   title: string
-  description: string
+  shortDescription: string
+  largeDescription: string
   price: number
-  categoryTitle: string
-  subCategoryTitle: string
-  sellerName: string
-  sellerPhone: string
-  status: "PENDING" | "CONFIRMED" | "REJECTED" | "EXPIRED"
-  popularity: "LOW" | "MEDIUM" | "HIGH"
-  createdAt: string
-  updatedAt: string
-  expiresAt?: string
-  imageUrl?: string
-  location?: string
-  contactInfo?: string
+  imageUrl: Array<{
+    id: number
+    url: string
+  }>
+  entityStatus: "ACTIVE" | "INACTIVE" | "ARCHIVED"
+  offerStatus: "CREATED" | "APPROVED" | "REJECTED" | "BLOCKED"
+  offerPopularity: "NEW" | "AVERAGE" | "POPULAR"
+  createdDate: string
+  city: string
+  county: string
+  lat: number
+  lon: number
+  subCategory: string
+  category: string
+  phoneNumber: string
 }
 
 interface ApiResponse<T> {
@@ -122,6 +128,7 @@ export default function OffersPage() {
         return null
       }
     } catch (error) {
+      console.error("Get Offer Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
       return null
     }
@@ -136,12 +143,22 @@ export default function OffersPage() {
       })
 
       if (response.ok) {
-        toast.success("Taklif muvaffaqiyatli tasdiqlandi")
-        loadOffers(currentPage, itemsPerPage)
+        const result = await response.json()
+        console.log("Confirm Offer Response:", result) // Debug log
+        
+        if (result.success) {
+          toast.success("Taklif muvaffaqiyatli tasdiqlandi")
+          loadOffers(currentPage, itemsPerPage)
+        } else {
+          toast.error(`Taklifni tasdiqlashda xatolik: ${result.message}`)
+        }
       } else {
-        toast.error("Taklifni tasdiqlashda xatolik yuz berdi")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Confirm Offer Error Response:", errorData)
+        toast.error(`Taklifni tasdiqlashda server xatosi: ${response.status} - ${errorData.message || response.statusText}`)
       }
     } catch (error) {
+      console.error("Confirm Offer Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
     }
   }
@@ -155,19 +172,29 @@ export default function OffersPage() {
       })
 
       if (response.ok) {
-        toast.success("Taklif muvaffaqiyatli rad etildi")
-        loadOffers(currentPage, itemsPerPage)
+        const result = await response.json()
+        console.log("Reject Offer Response:", result) // Debug log
+        
+        if (result.success) {
+          toast.success("Taklif muvaffaqiyatli rad etildi")
+          loadOffers(currentPage, itemsPerPage)
+        } else {
+          toast.error(`Taklifni rad etishda xatolik: ${result.message}`)
+        }
       } else {
-        toast.error("Taklifni rad etishda xatolik yuz berdi")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Reject Offer Error Response:", errorData)
+        toast.error(`Taklifni rad etishda server xatosi: ${response.status} - ${errorData.message || response.statusText}`)
       }
     } catch (error) {
+      console.error("Reject Offer Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
     }
   }
 
   // Handle view offer details
   const handleViewOffer = async (offer: Offer) => {
-    const offerDetails = await getOfferById(offer.id)
+    const offerDetails = await getOfferById(offer.id.toString())
     if (offerDetails) {
       setSelectedOffer(offerDetails)
       setShowOfferDetails(true)
@@ -182,39 +209,39 @@ export default function OffersPage() {
   const filteredOffers = offers.filter(offer => {
     const matchesSearch = 
       offer.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      offer.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      offer.sellerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      offer.categoryTitle.toLowerCase().includes(searchTerm.toLowerCase())
+      offer.shortDescription.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      offer.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      offer.subCategory.toLowerCase().includes(searchTerm.toLowerCase())
     
-    const matchesStatus = statusFilter === "all" || offer.status === statusFilter
-    const matchesPopularity = popularityFilter === "all" || offer.popularity === popularityFilter
+    const matchesStatus = statusFilter === "all" || offer.offerStatus === statusFilter
+    const matchesPopularity = popularityFilter === "all" || offer.offerPopularity === popularityFilter
     
     return matchesSearch && matchesStatus && matchesPopularity
   })
 
-  const getStatusBadge = (status: Offer["status"]) => {
+  const getStatusBadge = (status: Offer["offerStatus"]) => {
     switch (status) {
-      case "PENDING":
-        return <Badge className="bg-yellow-100 text-yellow-800">Kutilmoqda</Badge>
-      case "CONFIRMED":
+      case "CREATED":
+        return <Badge className="bg-yellow-100 text-yellow-800">Yaratilgan</Badge>
+      case "APPROVED":
         return <Badge className="bg-green-100 text-green-800">Tasdiqlangan</Badge>
       case "REJECTED":
         return <Badge className="bg-red-100 text-red-800">Rad etilgan</Badge>
-      case "EXPIRED":
-        return <Badge className="bg-gray-100 text-gray-800">Muddati tugagan</Badge>
+      case "BLOCKED":
+        return <Badge className="bg-gray-100 text-gray-800">Bloklangan</Badge>
       default:
         return <Badge variant="secondary">Noma'lum</Badge>
     }
   }
 
-  const getPopularityBadge = (popularity: Offer["popularity"]) => {
+  const getPopularityBadge = (popularity: Offer["offerPopularity"]) => {
     switch (popularity) {
-      case "LOW":
-        return <Badge className="bg-gray-100 text-gray-800">Past</Badge>
-      case "MEDIUM":
+      case "NEW":
+        return <Badge className="bg-gray-100 text-gray-800">Yangi</Badge>
+      case "AVERAGE":
         return <Badge className="bg-blue-100 text-blue-800">O'rta</Badge>
-      case "HIGH":
-        return <Badge className="bg-purple-100 text-purple-800">Yuqori</Badge>
+      case "POPULAR":
+        return <Badge className="bg-purple-100 text-purple-800">Mashhur</Badge>
       default:
         return <Badge variant="secondary">Noma'lum</Badge>
     }
@@ -238,15 +265,15 @@ export default function OffersPage() {
     }).format(price)
   }
 
-  const getStatusIcon = (status: Offer["status"]) => {
+  const getStatusIcon = (status: Offer["offerStatus"]) => {
     switch (status) {
-      case "PENDING":
+      case "CREATED":
         return <Clock className="w-4 h-4" />
-      case "CONFIRMED":
+      case "APPROVED":
         return <CheckCircle className="w-4 h-4" />
       case "REJECTED":
         return <XCircle className="w-4 h-4" />
-      case "EXPIRED":
+      case "BLOCKED":
         return <Calendar className="w-4 h-4" />
       default:
         return <Clock className="w-4 h-4" />
@@ -311,9 +338,9 @@ export default function OffersPage() {
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Kutilmoqda</p>
+                <p className="text-sm font-medium text-gray-600">Yaratilgan</p>
                 <p className="text-2xl font-bold text-yellow-600">
-                  {offers.filter(o => o.status === "PENDING").length}
+                  {offers.filter(o => o.offerStatus === "CREATED").length}
                 </p>
               </div>
               <div className="p-3 bg-yellow-100 rounded-full">
@@ -329,7 +356,7 @@ export default function OffersPage() {
               <div>
                 <p className="text-sm font-medium text-gray-600">Tasdiqlangan</p>
                 <p className="text-2xl font-bold text-green-600">
-                  {offers.filter(o => o.status === "CONFIRMED").length}
+                  {offers.filter(o => o.offerStatus === "APPROVED").length}
                 </p>
               </div>
               <div className="p-3 bg-green-100 rounded-full">
@@ -345,7 +372,7 @@ export default function OffersPage() {
               <div>
                 <p className="text-sm font-medium text-gray-600">Rad etilgan</p>
                 <p className="text-2xl font-bold text-red-600">
-                  {offers.filter(o => o.status === "REJECTED").length}
+                  {offers.filter(o => o.offerStatus === "REJECTED").length}
                 </p>
               </div>
               <div className="p-3 bg-red-100 rounded-full">
@@ -379,10 +406,10 @@ export default function OffersPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Barcha holatlar</SelectItem>
-            <SelectItem value="PENDING">Kutilmoqda</SelectItem>
-            <SelectItem value="CONFIRMED">Tasdiqlangan</SelectItem>
+            <SelectItem value="CREATED">Yaratilgan</SelectItem>
+            <SelectItem value="APPROVED">Tasdiqlangan</SelectItem>
             <SelectItem value="REJECTED">Rad etilgan</SelectItem>
-            <SelectItem value="EXPIRED">Muddati tugagan</SelectItem>
+            <SelectItem value="BLOCKED">Bloklangan</SelectItem>
           </SelectContent>
         </Select>
 
@@ -392,9 +419,9 @@ export default function OffersPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Barcha</SelectItem>
-            <SelectItem value="LOW">Past</SelectItem>
-            <SelectItem value="MEDIUM">O'rta</SelectItem>
-            <SelectItem value="HIGH">Yuqori</SelectItem>
+            <SelectItem value="NEW">Yangi</SelectItem>
+            <SelectItem value="AVERAGE">O'rta</SelectItem>
+            <SelectItem value="POPULAR">Mashhur</SelectItem>
           </SelectContent>
         </Select>
       </motion.div>
@@ -427,22 +454,57 @@ export default function OffersPage() {
                           {offer.title}
                         </CardTitle>
                         <div className="flex flex-col items-end gap-2">
-                          {getStatusBadge(offer.status)}
-                          {getPopularityBadge(offer.popularity)}
+                          {getStatusBadge(offer.offerStatus)}
+                          {getPopularityBadge(offer.offerPopularity)}
                         </div>
                       </div>
                       <CardDescription className="text-sm text-gray-600 line-clamp-2">
-                        {offer.description}
+                        {offer.shortDescription}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      {offer.imageUrl && (
+                      {offer.imageUrl && offer.imageUrl.length > 0 && (
                         <div className="relative h-32 bg-gray-100 rounded-lg overflow-hidden">
-                          <img
-                            src={offer.imageUrl.url}
-                            alt={offer.title}
-                            className="w-full h-full object-cover"
-                          />
+                          {offer.imageUrl.length === 1 ? (
+                            <img
+                              src={offer.imageUrl[0].url}
+                              alt={offer.title}
+                              className="w-full h-full object-cover"
+                              onError={(e) => {
+                                const target = e.target as HTMLImageElement
+                                target.style.display = 'none'
+                                target.parentElement!.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400"><ImageIcon className="w-8 h-8" /></div>'
+                              }}
+                            />
+                          ) : (
+                            <Carousel className="w-full h-full">
+                              <CarouselContent>
+                                {offer.imageUrl.map((image, index) => (
+                                  <CarouselItem key={image.id}>
+                                    <div className="w-full h-32">
+                                      <img
+                                        src={image.url}
+                                        alt={`${offer.title} - ${index + 1}`}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          const target = e.target as HTMLImageElement
+                                          target.style.display = 'none'
+                                          target.parentElement!.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400"><ImageIcon className="w-8 h-8" /></div>'
+                                        }}
+                                      />
+                                    </div>
+                                  </CarouselItem>
+                                ))}
+                              </CarouselContent>
+                              <CarouselPrevious className="left-2 h-8 w-8" />
+                              <CarouselNext className="right-2 h-8 w-8" />
+                            </Carousel>
+                          )}
+                          {offer.imageUrl.length > 1 && (
+                            <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
+                              {offer.imageUrl.length} rasm
+                            </div>
+                          )}
                         </div>
                       )}
                       
@@ -458,18 +520,12 @@ export default function OffersPage() {
                         </div>
                         <div className="flex items-center gap-2">
                           <User className="w-4 h-4" />
-                          <span>Sotuvchi: {offer.sellerName}</span>
+                          <span>Sotuvchi: {offer.phoneNumber}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4" />
-                          <span>Yaratilgan: {formatDate(offer.createdAt)}</span>
+                          <span>Yaratilgan: {formatDate(offer.createdDate)}</span>
                         </div>
-                        {offer.expiresAt && (
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4" />
-                            <span>Muddati: {formatDate(offer.expiresAt)}</span>
-                          </div>
-                        )}
                       </div>
                       
                       <Separator />
@@ -484,10 +540,10 @@ export default function OffersPage() {
                           <Eye className="w-4 h-4 mr-1" />
                           Ko'rish
                         </Button>
-                        {offer.status === "PENDING" && (
+                        {offer.offerStatus === "CREATED" && (
                           <>
                             <Button
-                              onClick={() => handleConfirmOffer(offer.id)}
+                              onClick={() => handleConfirmOffer(offer.id.toString())}
                               variant="outline"
                               size="sm"
                               className="text-green-600 hover:text-green-700 hover:bg-green-50"
@@ -495,7 +551,7 @@ export default function OffersPage() {
                               <CheckCircle className="w-4 h-4" />
                             </Button>
                             <Button
-                              onClick={() => handleRejectOffer(offer.id)}
+                              onClick={() => handleRejectOffer(offer.id.toString())}
                               variant="outline"
                               size="sm"
                               className="text-red-600 hover:text-red-700 hover:bg-red-50"
@@ -556,21 +612,56 @@ export default function OffersPage() {
           {selectedOffer && (
             <div className="space-y-6">
               <div className="flex items-start gap-4">
-                {selectedOffer.imageUrl && (
-                  <div className="relative h-32 w-32 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
-                    <img
-                      src={selectedOffer.imageUrl}
-                      alt={selectedOffer.title}
-                      className="w-full h-full object-cover"
-                    />
+                {selectedOffer.imageUrl && selectedOffer.imageUrl.length > 0 && (
+                  <div className="relative h-48 w-48 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
+                    {selectedOffer.imageUrl.length === 1 ? (
+                      <img
+                        src={selectedOffer.imageUrl[0].url}
+                        alt={selectedOffer.title}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement
+                          target.style.display = 'none'
+                          target.parentElement!.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400"><ImageIcon className="w-12 h-12" /></div>'
+                        }}
+                      />
+                    ) : (
+                      <Carousel className="w-full h-full">
+                        <CarouselContent>
+                          {selectedOffer.imageUrl.map((image, index) => (
+                            <CarouselItem key={image.id}>
+                              <div className="w-full h-48">
+                                <img
+                                  src={image.url}
+                                  alt={`${selectedOffer.title} - ${index + 1}`}
+                                  className="w-full h-full object-cover"
+                                  onError={(e) => {
+                                    const target = e.target as HTMLImageElement
+                                    target.style.display = 'none'
+                                    target.parentElement!.innerHTML = '<div class="flex items-center justify-center h-full text-gray-400"><ImageIcon className="w-12 h-12" /></div>'
+                                  }}
+                                />
+                              </div>
+                            </CarouselItem>
+                          ))}
+                        </CarouselContent>
+                        <CarouselPrevious className="left-2 h-8 w-8" />
+                        <CarouselNext className="right-2 h-8 w-8" />
+                      </Carousel>
+                    )}
+                    {selectedOffer.imageUrl.length > 1 && (
+                      <div className="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-1 rounded">
+                        {selectedOffer.imageUrl.length} rasm
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="flex-1">
                   <h3 className="text-xl font-semibold mb-2">{selectedOffer.title}</h3>
-                  <p className="text-gray-600 mb-3">{selectedOffer.description}</p>
+                  <p className="text-gray-600 mb-3">{selectedOffer.largeDescription}</p>
                   <div className="flex gap-2 mb-3">
-                    {getStatusBadge(selectedOffer.status)}
-                    {getPopularityBadge(selectedOffer.popularity)}
+                    {getStatusBadge(selectedOffer.offerStatus)}
+                    {getPopularityBadge(selectedOffer.offerPopularity)}
                   </div>
                   <div className="text-2xl font-bold text-green-600">
                     {formatPrice(selectedOffer.price)}
@@ -586,11 +677,11 @@ export default function OffersPage() {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-gray-600">Kategoriya:</span>
-                      <span className="font-medium">{selectedOffer.categoryTitle}</span>
+                      <span className="font-medium">{selectedOffer.category}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-gray-600">Sub-kategoriya:</span>
-                      <span className="font-medium">{selectedOffer.subCategoryTitle}</span>
+                      <span className="font-medium">{selectedOffer.subCategory}</span>
                     </div>
                   </div>
                 </div>
@@ -600,18 +691,12 @@ export default function OffersPage() {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-gray-600">Ism:</span>
-                      <span className="font-medium">{selectedOffer.sellerName}</span>
+                      <span className="font-medium">{selectedOffer.phoneNumber}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Telefon:</span>
-                      <span className="font-medium">{selectedOffer.sellerPhone}</span>
+                      <span className="text-gray-600">Manzil:</span>
+                      <span className="font-medium">{selectedOffer.city}, {selectedOffer.county}</span>
                     </div>
-                    {selectedOffer.location && (
-                      <div className="flex justify-between">
-                        <span className="text-gray-600">Manzil:</span>
-                        <span className="font-medium">{selectedOffer.location}</span>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
@@ -623,18 +708,12 @@ export default function OffersPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   <div className="flex justify-between">
                     <span className="text-gray-600">Yaratilgan:</span>
-                    <span className="font-medium">{formatDate(selectedOffer.createdAt)}</span>
+                    <span className="font-medium">{formatDate(selectedOffer.createdDate)}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Yangilangan:</span>
-                    <span className="font-medium">{formatDate(selectedOffer.updatedAt)}</span>
+                    <span className="font-medium">{formatDate(selectedOffer.createdDate)}</span>
                   </div>
-                  {selectedOffer.expiresAt && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Muddati:</span>
-                      <span className="font-medium">{formatDate(selectedOffer.expiresAt)}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -643,11 +722,11 @@ export default function OffersPage() {
             <Button variant="outline" onClick={() => setShowOfferDetails(false)}>
               Yopish
             </Button>
-            {selectedOffer && selectedOffer.status === "PENDING" && (
+            {selectedOffer && selectedOffer.offerStatus === "CREATED" && (
               <>
                 <Button
                   onClick={() => {
-                    handleConfirmOffer(selectedOffer.id)
+                    handleConfirmOffer(selectedOffer.id.toString())
                     setShowOfferDetails(false)
                   }}
                   className="bg-green-600 hover:bg-green-700"
@@ -657,7 +736,7 @@ export default function OffersPage() {
                 </Button>
                 <Button
                   onClick={() => {
-                    handleRejectOffer(selectedOffer.id)
+                    handleRejectOffer(selectedOffer.id.toString())
                     setShowOfferDetails(false)
                   }}
                   variant="destructive"

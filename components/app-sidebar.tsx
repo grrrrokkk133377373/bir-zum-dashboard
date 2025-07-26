@@ -47,22 +47,10 @@ const sidebarItems = [
     description: "Kategoriyalarni boshqarish"
   },
   {
-    title: "Foydalanuvchilar",
-    href: "/dashboard/users",
-    icon: Users,
-    description: "Foydalanuvchilar ro'yxati"
-  },
-  {
     title: "Statistika",
     href: "/dashboard/analytics",
     icon: BarChart3,
     description: "Tizim statistikasi"
-  },
-  {
-    title: "Sozlamalar",
-    href: "/dashboard/settings",
-    icon: Settings,
-    description: "Tizim sozlamalari"
   }
 ]
 

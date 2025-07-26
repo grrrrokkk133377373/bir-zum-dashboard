@@ -117,12 +117,22 @@ export default function DealsPage() {
       
       if (response.ok) {
         const result: ApiResponse<Deal> = await response.json()
-        return result.data
+        console.log("Get Deal by ID Response:", result) // Debug log
+        
+        if (result.success) {
+          return result.data
+        } else {
+          toast.error(`Get Deal Error: ${result.message}`)
+          return null
+        }
       } else {
-        toast.error("Bitim ma'lumotlarini yuklashda xatolik")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Get Deal Error Response:", errorData)
+        toast.error(`Get Deal Server Error: ${response.status} - ${errorData.message || response.statusText}`)
         return null
       }
     } catch (error) {
+      console.error("Get Deal Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
       return null
     }
@@ -137,12 +147,22 @@ export default function DealsPage() {
       })
 
       if (response.ok) {
-        toast.success("Bitim muvaffaqiyatli bloklandi")
-        loadDeals(currentPage, itemsPerPage)
+        const result = await response.json()
+        console.log("Block Deal Response:", result) // Debug log
+        
+        if (result.success) {
+          toast.success("Bitim muvaffaqiyatli bloklandi")
+          loadDeals(currentPage, itemsPerPage)
+        } else {
+          toast.error(`Bitimni bloklashda xatolik: ${result.message}`)
+        }
       } else {
-        toast.error("Bitimni bloklashda xatolik yuz berdi")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Block Deal Error Response:", errorData)
+        toast.error(`Bitimni bloklashda server xatosi: ${response.status} - ${errorData.message || response.statusText}`)
       }
     } catch (error) {
+      console.error("Block Deal Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
     }
   }
@@ -156,12 +176,22 @@ export default function DealsPage() {
       })
 
       if (response.ok) {
-        toast.success("Bitim muvaffaqiyatli blokdan chiqarildi")
-        loadDeals(currentPage, itemsPerPage)
+        const result = await response.json()
+        console.log("Unblock Deal Response:", result) // Debug log
+        
+        if (result.success) {
+          toast.success("Bitim muvaffaqiyatli blokdan chiqarildi")
+          loadDeals(currentPage, itemsPerPage)
+        } else {
+          toast.error(`Bitimni blokdan chiqarishda xatolik: ${result.message}`)
+        }
       } else {
-        toast.error("Bitimni blokdan chiqarishda xatolik yuz berdi")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Unblock Deal Error Response:", errorData)
+        toast.error(`Bitimni blokdan chiqarishda server xatosi: ${response.status} - ${errorData.message || response.statusText}`)
       }
     } catch (error) {
+      console.error("Unblock Deal Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
     }
   }
@@ -175,12 +205,22 @@ export default function DealsPage() {
       })
 
       if (response.ok) {
-        toast.success("Bitim muvaffaqiyatli bekor qilindi")
-        loadDeals(currentPage, itemsPerPage)
+        const result = await response.json()
+        console.log("Cancel Deal Response:", result) // Debug log
+        
+        if (result.success) {
+          toast.success("Bitim muvaffaqiyatli bekor qilindi")
+          loadDeals(currentPage, itemsPerPage)
+        } else {
+          toast.error(`Bitimni bekor qilishda xatolik: ${result.message}`)
+        }
       } else {
-        toast.error("Bitimni bekor qilishda xatolik yuz berdi")
+        const errorData = await response.json().catch(() => ({}))
+        console.error("Cancel Deal Error Response:", errorData)
+        toast.error(`Bitimni bekor qilishda server xatosi: ${response.status} - ${errorData.message || response.statusText}`)
       }
     } catch (error) {
+      console.error("Cancel Deal Network Error:", error)
       toast.error("Server bilan bog'lanishda xatolik")
     }
   }
